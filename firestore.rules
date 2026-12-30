@@ -1,0 +1,269 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Validation Helpers ---
+    function isValidUserSettings(data, userId) {
+      return data.userId == userId &&
+        data.activeProvider in ['AUTO', 'GROK', 'GEMINI', 'DUAL'] &&
+        data.languageCode in ['en', 'hi'] &&
+        (!('dualBrainEnabled' in data) || data.dualBrainEnabled is bool) &&
+        (!('highThinkingEnabled' in data) || data.highThinkingEnabled is bool) &&
+        (!('voiceSpeed' in data) || (data.voiceSpeed is number && data.voiceSpeed >= 0.6 && data.voiceSpeed <= 2.0)) &&
+        (!('defaultVoiceProfileId' in data) || (data.defaultVoiceProfileId is string && data.defaultVoiceProfileId.size() <= 128)) &&
+        (!('ttsEngine' in data) || data.ttsEngine in ['AUTO', 'FISH_AUDIO', 'ANDROID_TTS']) &&
+        (!('memoryEnabled' in data) || data.memoryEnabled is bool) &&
+        (!('holographicEffects' in data) || data.holographicEffects is bool) &&
+        (!('animationsEnabled' in data) || data.animationsEnabled is bool) &&
+        (!('autoListenAfterSpeech' in data) || data.autoListenAfterSpeech is bool) &&
+        (!('personalityTraits' in data) || (data.personalityTraits is list && data.personalityTraits.size() <= 12 && (data.personalityTraits.size() == 0 || data.personalityTraits[0] is string))) &&
+        (!('customInstructions' in data) || (data.customInstructions is string && data.customInstructions.size() <= 4000)) &&
+        (!('grokModel' in data) || (data.grokModel is string && data.grokModel.size() <= 100));
+    }
+
+    function isValidMemory(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 4000 &&
+        data.category in ['PREFERENCE', 'INSTRUCTION', 'CONTEXT', 'VOICE', 'AI'] &&
+        data.enabled is bool;
+    }
+
+    function isValidVoiceProfile(data, userId) {
+      return data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.fishVoiceId is string && data.fishVoiceId.size() >= 1 && data.fishVoiceId.size() <= 160 &&
+        data.defaultVoice is bool &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500));
+    }
+
+    function isValidSkill(data, userId) {
+      return data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 60 &&
+        data.enabled is bool &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 600)) &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 60)) &&
+        (!('permissionNote' in data) || (data.permissionNote is string && data.permissionNote.size() <= 300)) &&
+        (!('customSkill' in data) || data.customSkill is bool);
+    }
+
+    function isValidConversation(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        (!('activeBrain' in data) || (data.activeBrain is string && data.activeBrain.size() <= 40));
+    }
+
+    function isValidMessage(data, userId) {
+      return data.userId == userId &&
+        data.role in ['user', 'assistant', 'system'] &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 32000 &&
+        (!('providerUsed' in data) || (data.providerUsed is string && data.providerUsed.size() <= 80)) &&
+        (!('grokReply' in data) || (data.grokReply is string && data.grokReply.size() <= 32000)) &&
+        (!('geminiReply' in data) || (data.geminiReply is string && data.geminiReply.size() <= 32000));
+    }
+
+    function isValidProject(data, userId) {
+      return data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.language in ['Kotlin', 'Java', 'Python', 'JavaScript', 'TypeScript', 'HTML', 'CSS', 'Multi'] &&
+        data.status in ['PLANNING', 'GENERATED', 'REVIEWED', 'NEEDS_FIX'] &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
+        (!('plan' in data) || (data.plan is string && data.plan.size() <= 16000)) &&
+        (!('lastBuildLog' in data) || (data.lastBuildLog is string && data.lastBuildLog.size() <= 16000));
+    }
+
+    function isValidProjectFile(data, userId) {
+      return data.userId == userId &&
+        data.path is string && data.path.size() >= 1 && data.path.size() <= 240 &&
+        data.content is string && data.content.size() <= 200000 &&
+        data.language is string && data.language.size() >= 1 && data.language.size() <= 40;
+    }
+
+    // --- User Settings ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidId(userId) &&
+        incoming().keys().hasAll(['userId', 'activeProvider', 'languageCode', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'userId', 'activeProvider', 'dualBrainEnabled', 'highThinkingEnabled',
+          'voiceSpeed', 'defaultVoiceProfileId', 'ttsEngine', 'languageCode',
+          'memoryEnabled', 'holographicEffects', 'animationsEnabled',
+          'autoListenAfterSpeech', 'personalityTraits', 'customInstructions',
+          'grokModel', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt) &&
+        isValidUserSettings(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(userId) &&
+        isValidUserSettings(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'activeProvider', 'dualBrainEnabled', 'highThinkingEnabled',
+          'voiceSpeed', 'defaultVoiceProfileId', 'ttsEngine', 'languageCode',
+          'memoryEnabled', 'holographicEffects', 'animationsEnabled',
+          'autoListenAfterSpeech', 'personalityTraits', 'customInstructions',
+          'grokModel', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- Memories ---
+      match /memories/{memoryId} {
+        allow get: if isOwner(userId) && isValidId(memoryId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(memoryId) &&
+          incoming().keys().hasAll(['userId', 'title', 'content', 'category', 'enabled', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'content', 'category', 'enabled', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          isValidMemory(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(memoryId) &&
+          isValidMemory(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'category', 'enabled', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(memoryId);
+      }
+
+      // --- Custom Fish Audio Voice Profiles ---
+      match /voices/{voiceId} {
+        allow get: if isOwner(userId) && isValidId(voiceId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(voiceId) &&
+          incoming().keys().hasAll(['userId', 'name', 'fishVoiceId', 'defaultVoice', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'name', 'fishVoiceId', 'notes', 'defaultVoice', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          isValidVoiceProfile(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(voiceId) &&
+          isValidVoiceProfile(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'fishVoiceId', 'notes', 'defaultVoice', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(voiceId);
+      }
+
+      // --- Modular Skills ---
+      match /skills/{skillId} {
+        allow get: if isOwner(userId) && isValidId(skillId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(skillId) &&
+          incoming().keys().hasAll(['userId', 'name', 'slug', 'enabled', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'name', 'slug', 'description', 'category', 'permissionNote', 'enabled', 'customSkill', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          isValidSkill(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(skillId) &&
+          isValidSkill(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'category', 'permissionNote', 'enabled', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(skillId);
+      }
+
+      // --- Conversations & Messages ---
+      match /conversations/{conversationId} {
+        allow get: if isOwner(userId) && isValidId(conversationId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(conversationId) &&
+          incoming().keys().hasAll(['userId', 'title', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'activeBrain', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          isValidConversation(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(conversationId) &&
+          isValidConversation(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'activeBrain', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(conversationId);
+
+        match /messages/{messageId} {
+          allow get: if isOwner(userId) && isValidId(conversationId) && isValidId(messageId);
+          allow list: if isOwner(userId);
+          allow create: if isOwner(userId) && isValidId(conversationId) && isValidId(messageId) &&
+            incoming().keys().hasAll(['userId', 'role', 'text', 'createdAt']) &&
+            incoming().keys().hasOnly(['userId', 'role', 'text', 'providerUsed', 'grokReply', 'geminiReply', 'createdAt']) &&
+            isValidTimestamp(incoming().createdAt) &&
+            isValidMessage(incoming(), userId);
+          allow update: if false;
+          allow delete: if isOwner(userId) && isValidId(conversationId) && isValidId(messageId);
+        }
+      }
+
+      // --- Autonomous Coding Projects & Files ---
+      match /projects/{projectId} {
+        allow get: if isOwner(userId) && isValidId(projectId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(projectId) &&
+          incoming().keys().hasAll(['userId', 'name', 'language', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'name', 'language', 'description', 'status', 'plan', 'lastBuildLog', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          isValidProject(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(projectId) &&
+          isValidProject(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'language', 'description', 'status', 'plan', 'lastBuildLog', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(projectId);
+
+        match /files/{fileId} {
+          allow get: if isOwner(userId) && isValidId(projectId) && isValidId(fileId);
+          allow list: if isOwner(userId);
+          allow create: if isOwner(userId) && isValidId(projectId) && isValidId(fileId) &&
+            incoming().keys().hasAll(['userId', 'path', 'content', 'language', 'createdAt', 'updatedAt']) &&
+            incoming().keys().hasOnly(['userId', 'path', 'content', 'language', 'createdAt', 'updatedAt']) &&
+            isValidTimestamp(incoming().createdAt) &&
+            isValidTimestamp(incoming().updatedAt) &&
+            isValidProjectFile(incoming(), userId);
+          allow update: if isOwner(userId) && isValidId(projectId) && isValidId(fileId) &&
+            isValidProjectFile(incoming(), userId) &&
+            incoming().userId == existing().userId &&
+            incoming().createdAt == existing().createdAt &&
+            isValidTimestamp(incoming().updatedAt) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['path', 'content', 'language', 'updatedAt']);
+          allow delete: if isOwner(userId) && isValidId(projectId) && isValidId(fileId);
+        }
+      }
+    }
+  }
+}

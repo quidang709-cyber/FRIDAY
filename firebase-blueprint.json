@@ -1,0 +1,170 @@
+{
+  "entities": {
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Per-user AI, voice, language, appearance, memory, and personality configuration for FRIDAY AI.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "activeProvider": { "type": "string", "enum": ["AUTO", "GROK", "GEMINI", "DUAL"] },
+        "dualBrainEnabled": { "type": "boolean" },
+        "highThinkingEnabled": { "type": "boolean" },
+        "voiceSpeed": { "type": "number", "description": "Playback speed multiplier 0.6 to 2.0" },
+        "defaultVoiceProfileId": { "type": "string" },
+        "ttsEngine": { "type": "string", "enum": ["AUTO", "FISH_AUDIO", "ANDROID_TTS"] },
+        "languageCode": { "type": "string", "enum": ["en", "hi"] },
+        "memoryEnabled": { "type": "boolean" },
+        "holographicEffects": { "type": "boolean" },
+        "animationsEnabled": { "type": "boolean" },
+        "autoListenAfterSpeech": { "type": "boolean" },
+        "personalityTraits": { "type": "array", "description": "Selected personality descriptors" },
+        "customInstructions": { "type": "string" },
+        "grokModel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "activeProvider", "languageCode", "createdAt", "updatedAt"]
+    },
+    "MemoryItem": {
+      "title": "MemoryItem",
+      "description": "User-approved long-term memory entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "category": { "type": "string", "enum": ["PREFERENCE", "INSTRUCTION", "CONTEXT", "VOICE", "AI"] },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "content", "category", "enabled", "createdAt", "updatedAt"]
+    },
+    "VoiceProfile": {
+      "title": "VoiceProfile",
+      "description": "Custom Fish Audio voice profile metadata (API key is NEVER stored here).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "fishVoiceId": { "type": "string" },
+        "notes": { "type": "string" },
+        "defaultVoice": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "fishVoiceId", "defaultVoice", "createdAt", "updatedAt"]
+    },
+    "SkillConfig": {
+      "title": "SkillConfig",
+      "description": "Modular FRIDAY AI skill toggle and metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "slug": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "permissionNote": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "customSkill": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "slug", "enabled", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Chat session metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "activeBrain": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Single message inside a conversation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "assistant", "system"] },
+        "text": { "type": "string" },
+        "providerUsed": { "type": "string" },
+        "grokReply": { "type": "string" },
+        "geminiReply": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "text", "createdAt"]
+    },
+    "CodingProject": {
+      "title": "CodingProject",
+      "description": "Autonomous coding agent project workspace metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "language": { "type": "string", "enum": ["Kotlin", "Java", "Python", "JavaScript", "TypeScript", "HTML", "CSS", "Multi"] },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["PLANNING", "GENERATED", "REVIEWED", "NEEDS_FIX"] },
+        "plan": { "type": "string" },
+        "lastBuildLog": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "language", "status", "createdAt", "updatedAt"]
+    },
+    "ProjectFile": {
+      "title": "ProjectFile",
+      "description": "Source code file within a CodingProject.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "path": { "type": "string" },
+        "content": { "type": "string" },
+        "language": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "path", "content", "language", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Per-user settings and preferences document"
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/MemoryItem" },
+      "description": "Long-term personal memories"
+    },
+    "/users/{userId}/voices/{voiceId}": {
+      "schema": { "$ref": "#/entities/VoiceProfile" },
+      "description": "Custom Fish Audio Voice ID profiles (no secrets)"
+    },
+    "/users/{userId}/skills/{skillId}": {
+      "schema": { "$ref": "#/entities/SkillConfig" },
+      "description": "Modular skills configuration"
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "User chat conversations"
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages belonging to a conversation"
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/CodingProject" },
+      "description": "Autonomous coding workspace projects"
+    },
+    "/users/{userId}/projects/{projectId}/files/{fileId}": {
+      "schema": { "$ref": "#/entities/ProjectFile" },
+      "description": "Source files belonging to a coding project"
+    }
+  }
+}
